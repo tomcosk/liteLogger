@@ -21,6 +21,7 @@ mcp = FastMCP("litelogger")
 # and the lock serializes writes (sqlite only allows one writer at a time anyway)
 DB_PATH = os.environ.get("LITELOGGER_DB_PATH", "liteLogger.db")
 conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+conn.row_factory = sqlite3.Row
 conn.execute("PRAGMA journal_mode=WAL")
 write_lock = Lock()
 
@@ -87,7 +88,7 @@ def search_logs(
             query += " AND entry = ?"
             params.append(log_entry)
     cursor = conn.execute(query, tuple(params))
-    logs = cursor.fetchall()
+    logs = [dict(row) for row in cursor.fetchall()]
     return {"logs": logs}
 
 

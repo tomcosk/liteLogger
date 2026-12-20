@@ -39,7 +39,7 @@ def test_log_and_search_roundtrip(client):
     assert resp.status_code == 200
     logs = resp.json()["logs"]
     assert len(logs) == 1
-    assert logs[0][1:4] == ["hello", "prod", "api"]
+    assert (logs[0]["entry"], logs[0]["env"], logs[0]["app"]) == ("hello", "prod", "api")
 
 
 def test_search_filters_by_env_and_app(client):
@@ -47,10 +47,10 @@ def test_search_filters_by_env_and_app(client):
     client.post("/log", json={"entry": "b", "env": "staging", "app": "websocket", "type": "INFO"})
 
     resp = client.get("/logs", params={"type": "INFO", "env": "prod"})
-    assert [row[1] for row in resp.json()["logs"]] == ["a"]
+    assert [row["entry"] for row in resp.json()["logs"]] == ["a"]
 
     resp = client.get("/logs", params={"type": "INFO", "app": "websocket"})
-    assert [row[1] for row in resp.json()["logs"]] == ["b"]
+    assert [row["entry"] for row in resp.json()["logs"]] == ["b"]
 
 
 def test_search_entry_wildcard(client):
@@ -58,7 +58,7 @@ def test_search_entry_wildcard(client):
     client.post("/log", json={"entry": "ok", "env": "prod", "type": "ERROR"})
 
     resp = client.get("/logs", params={"type": "ERROR", "entry": "timeout*"})
-    assert [row[1] for row in resp.json()["logs"]] == ["timeout on request"]
+    assert [row["entry"] for row in resp.json()["logs"]] == ["timeout on request"]
 
 
 def test_search_rejects_invalid_type(client):
@@ -72,7 +72,7 @@ def test_log_defaults_missing_fields(client):
 
     resp = client.get("/logs", params={"type": "INFO"})
     logs = resp.json()["logs"]
-    assert logs[0][1:4] == ["", "", ""]
+    assert (logs[0]["entry"], logs[0]["env"], logs[0]["app"]) == ("", "", "")
 
 
 def test_without_token_set_endpoints_are_open(client):
