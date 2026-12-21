@@ -26,6 +26,7 @@ Requests must then send `Authorization: Bearer some-secret`. This also protects 
 - `GET /health` — liveness check.
 - `POST /log` — body: `{"entry": "...", "env": "prod", "app": "api", "type": "INFO"}`. `type` is one of `INFO`, `WARNING`, `ERROR`.
 - `GET /logs` — query params: `type`, `date_from`, `date_to`, `env`, `app`, `entry` (supports `*` wildcard).
+- `GET /tail` — Server-Sent Events stream of new log entries as they're written. Same filters as `/logs` except `date_from`/`date_to`. `curl -N "http://localhost:8000/tail?type=ERROR"`.
 - `/mcp` — MCP server exposing a `search_logs` tool for use from an MCP client.
 
 ## Use from Claude Code

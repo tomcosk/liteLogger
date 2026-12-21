@@ -1,8 +1,10 @@
+import asyncio
+import json
 import os
 from threading import Lock
 
 from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastmcp import FastMCP
 import sqlite3
 
@@ -41,6 +43,36 @@ if "app" not in existing_columns:
 conn.commit()
 
 
+def _build_filter(type: str, date_from, date_to, env, app, entry):
+    query = ""
+    params = []
+    if type or date_from or date_to or env or app:
+        query += " WHERE 1=1"
+    if type:
+        query += " AND type = ?"
+        params.append(type)
+    if date_from:
+        query += " AND created_at >= ?"
+        params.append(date_from)
+    if date_to:
+        query += " AND created_at <= ?"
+        params.append(date_to)
+    if env:
+        query += " AND env = ?"
+        params.append(env)
+    if app:
+        query += " AND app = ?"
+        params.append(app)
+    if entry:
+        if "*" in entry:
+            query += " AND entry LIKE ?"
+            params.append(entry.replace("*", "%"))
+        else:
+            query += " AND entry = ?"
+            params.append(entry)
+    return query, params
+
+
 def search_logs(
     type: str = "INFO",
     date_from: str | None = None,
@@ -57,37 +89,11 @@ def search_logs(
     app: exact app match (e.g. "api", "websocket").
     entry: exact match, or a "*" wildcard pattern (e.g. "timeout*") for partial match.
     """
-    log_entry = entry
     if type not in ["INFO", "WARNING", "ERROR"]:
         return {"error": "Invalid log type"}
 
-    query = "SELECT * FROM logs"
-    if type or date_from or date_to or env or app:
-        query += " WHERE 1=1"
-    params = []
-    if type:
-        query += " AND type = ?"
-        params.append(type)
-    if date_from:
-        query += " AND created_at >= ?"
-        params.append(date_from)
-    if date_to:
-        query += " AND created_at <= ?"
-        params.append(date_to)
-    if env:
-        query += " AND env = ?"
-        params.append(env)
-    if app:
-        query += " AND app = ?"
-        params.append(app)
-    if log_entry:
-        if "*" in log_entry:
-            query += " AND entry LIKE ?"
-            params.append(log_entry.replace("*", "%"))
-        else:
-            query += " AND entry = ?"
-            params.append(log_entry)
-    cursor = conn.execute(query, tuple(params))
+    where, params = _build_filter(type, date_from, date_to, env, app, entry)
+    cursor = conn.execute("SELECT * FROM logs" + where, tuple(params))
     logs = [dict(row) for row in cursor.fetchall()]
     return {"logs": logs}
 
@@ -115,6 +121,28 @@ def health():
 @app.get("/logs", dependencies=[Depends(require_token)])
 def get_logs(date_from: str | None = None, date_to: str | None = None, env: str | None = None, app: str | None = None, entry: str | None = None, type: str = "INFO"):
     return search_logs(type=type, date_from=date_from, date_to=date_to, env=env, app=app, entry=entry)
+
+@app.get("/tail", dependencies=[Depends(require_token)])
+def tail_logs(env: str | None = None, app: str | None = None, entry: str | None = None, type: str = "INFO"):
+    if type not in ["INFO", "WARNING", "ERROR"]:
+        return JSONResponse({"error": "Invalid log type"}, status_code=400)
+
+    where, params = _build_filter(type, None, None, env, app, entry)
+
+    async def event_stream():
+        last_id = conn.execute("SELECT COALESCE(MAX(id), 0) FROM logs").fetchone()[0]
+        while True:
+            cursor = conn.execute(
+                "SELECT * FROM logs" + where + " AND id > ? ORDER BY id",
+                (*params, last_id),
+            )
+            rows = cursor.fetchall()
+            for row in rows:
+                last_id = row["id"]
+                yield f"data: {json.dumps(dict(row))}\n\n"
+            await asyncio.sleep(1)
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 @app.post("/log", dependencies=[Depends(require_token)])
 def log_entry(entry: dict):
