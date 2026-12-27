@@ -1,28 +1,32 @@
 import importlib
-import os
 
 import pytest
 from fastapi.testclient import TestClient
+
+
+def _reload_app():
+    import auth
+    import db
+    import main
+
+    importlib.reload(auth)
+    importlib.reload(db)
+    importlib.reload(main)
+    return main.app
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("LITELOGGER_DB_PATH", str(tmp_path / "test.db"))
     monkeypatch.delenv("LITELOGGER_TOKEN", raising=False)
-    import main
-
-    importlib.reload(main)
-    return TestClient(main.app)
+    return TestClient(_reload_app())
 
 
 @pytest.fixture
 def auth_client(tmp_path, monkeypatch):
     monkeypatch.setenv("LITELOGGER_DB_PATH", str(tmp_path / "test.db"))
     monkeypatch.setenv("LITELOGGER_TOKEN", "secret123")
-    import main
-
-    importlib.reload(main)
-    return TestClient(main.app)
+    return TestClient(_reload_app())
 
 
 def test_health_always_open(client):
@@ -63,7 +67,25 @@ def test_search_entry_wildcard(client):
 
 def test_search_rejects_invalid_type(client):
     resp = client.get("/logs", params={"type": "NOT_A_LEVEL"})
-    assert resp.json() == {"error": "Invalid log type"}
+    assert resp.status_code == 422
+
+
+def test_log_rejects_invalid_type(client):
+    resp = client.post("/log", json={"entry": "x", "env": "x", "type": "NOT_A_LEVEL"})
+    assert resp.status_code == 422
+
+
+def test_log_rejects_oversized_field(client):
+    resp = client.post("/log", json={"entry": "x" * 5000, "env": "x", "type": "INFO"})
+    assert resp.status_code == 422
+
+
+def test_logs_respects_limit(client):
+    for i in range(5):
+        client.post("/log", json={"entry": str(i), "env": "x", "type": "INFO"})
+
+    resp = client.get("/logs", params={"type": "INFO", "limit": 2})
+    assert len(resp.json()["logs"]) == 2
 
 
 def test_log_defaults_missing_fields(client):
