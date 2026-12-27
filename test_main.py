@@ -61,18 +61,45 @@ def test_search_entry_wildcard(client):
     assert [row["entry"] for row in resp.json()["logs"]] == ["timeout on request"]
 
 
+def test_search_respects_limit_and_offset(client):
+    for i in range(5):
+        client.post("/log", json={"entry": f"e{i}", "env": "prod", "type": "INFO"})
+
+    resp = client.get("/logs", params={"type": "INFO", "limit": 2})
+    assert [row["entry"] for row in resp.json()["logs"]] == ["e0", "e1"]
+
+    resp = client.get("/logs", params={"type": "INFO", "limit": 2, "offset": 2})
+    assert [row["entry"] for row in resp.json()["logs"]] == ["e2", "e3"]
+
+
 def test_search_rejects_invalid_type(client):
     resp = client.get("/logs", params={"type": "NOT_A_LEVEL"})
     assert resp.json() == {"error": "Invalid log type"}
 
 
-def test_log_defaults_missing_fields(client):
-    resp = client.post("/log", json={})
+def test_log_defaults_missing_app(client):
+    resp = client.post("/log", json={"entry": "x", "env": "prod"})
     assert resp.status_code == 200
 
     resp = client.get("/logs", params={"type": "INFO"})
     logs = resp.json()["logs"]
-    assert (logs[0]["entry"], logs[0]["env"], logs[0]["app"]) == ("", "", "")
+    assert (logs[0]["entry"], logs[0]["env"], logs[0]["app"]) == ("x", "prod", "")
+
+
+def test_log_rejects_missing_required_fields(client):
+    resp = client.post("/log", json={})
+    assert resp.status_code == 400
+
+    resp = client.post("/log", json={"entry": "x"})
+    assert resp.status_code == 400
+
+    resp = client.post("/log", json={"env": "prod"})
+    assert resp.status_code == 400
+
+
+def test_log_rejects_invalid_type(client):
+    resp = client.post("/log", json={"entry": "x", "env": "prod", "type": "NOT_A_LEVEL"})
+    assert resp.status_code == 400
 
 
 def test_without_token_set_endpoints_are_open(client):
