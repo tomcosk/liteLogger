@@ -1,4 +1,5 @@
 # liteLogger
+Work in progress
 
 Minimal HTTP/MCP log sink backed by SQLite. Services POST log entries to it over the network instead of (or in addition to) writing to local files.
 
