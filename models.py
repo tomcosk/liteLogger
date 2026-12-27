@@ -35,7 +35,7 @@ class LogEntry(SQLModel, table=True):
 
 
 class LogEntryCreate(SQLModel):
-    entry: str = Field(default="", max_length=MAX_FIELD_LENGTH)
-    env: str = Field(default="", max_length=MAX_FIELD_LENGTH)
+    entry: str = Field(min_length=1, max_length=MAX_FIELD_LENGTH)
+    env: str = Field(min_length=1, max_length=MAX_FIELD_LENGTH)
     app: str = Field(default="", max_length=MAX_FIELD_LENGTH)
     type: LogType = LogType.INFO

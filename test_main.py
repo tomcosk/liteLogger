@@ -88,13 +88,24 @@ def test_logs_respects_limit(client):
     assert len(resp.json()["logs"]) == 2
 
 
-def test_log_defaults_missing_fields(client):
+def test_log_rejects_missing_required_fields(client):
     resp = client.post("/log", json={})
+    assert resp.status_code == 422
+
+    resp = client.post("/log", json={"entry": "x"})
+    assert resp.status_code == 422
+
+    resp = client.post("/log", json={"env": "prod"})
+    assert resp.status_code == 422
+
+
+def test_log_defaults_missing_app(client):
+    resp = client.post("/log", json={"entry": "x", "env": "prod"})
     assert resp.status_code == 200
 
     resp = client.get("/logs", params={"type": "INFO"})
     logs = resp.json()["logs"]
-    assert (logs[0]["entry"], logs[0]["env"], logs[0]["app"]) == ("", "", "")
+    assert (logs[0]["entry"], logs[0]["env"], logs[0]["app"]) == ("x", "prod", "")
 
 
 def test_without_token_set_endpoints_are_open(client):
